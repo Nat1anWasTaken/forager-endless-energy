@@ -63,7 +63,7 @@ for (_i = 0; _i < _n; _i++) {
 					_t = EeTop(_max, _j);
 					if (is_real(_t) && is_real(_c[_j])) {
 						if (_c[_j] < _t) {
-							_c[_j] = _t;
+							_c[@ _j] = _t;
 							_changed = true;
 							global.eeRefills += 1;
 							global.eeHotCharge = EeHotAdd(global.eeHotCharge, _j);
@@ -78,7 +78,7 @@ for (_i = 0; _i < _n; _i++) {
 						_t = EeTop(_max, _j);
 						if (is_real(_t) && is_real(_c[_j])) {
 							if (_c[_j] < _t) {
-								_c[_j] = _t;
+								_c[@ _j] = _t;
 								_changed = true;
 								global.eeRefills += 1;
 							}
@@ -103,7 +103,7 @@ for (_i = 0; _i < _n; _i++) {
 				for (_j = 0; _j < array_length(_cd); _j++) {
 					if (is_real(_cd[_j])) {
 						if (_cd[_j] > 0) {
-							_cd[_j] = 0;
+							_cd[@ _j] = 0;
 							_changed = true;
 							global.eeCdClear += 1;
 							global.eeHotCd = EeHotAdd(global.eeHotCd, _j);
@@ -117,7 +117,7 @@ for (_i = 0; _i < _n; _i++) {
 					if (_j < array_length(_cd)) {
 						if (is_real(_cd[_j])) {
 							if (_cd[_j] > 0) {
-								_cd[_j] = 0;
+								_cd[@ _j] = 0;
 								_changed = true;
 								global.eeCdClear += 1;
 							}
@@ -144,13 +144,19 @@ if (is_array(top)) {
 return top;
 
 #define EeHotAdd(list, j)
-// Returns list with slot j added (no duplicates).
+// Returns a new array: list plus slot j (no duplicates). The mod runtime won't grow an
+// array passed in as an argument, so copy into a fresh local array.
 var _k;
-for (_k = 0; _k < array_length(list); _k++) {
+var _n = array_length(list);
+for (_k = 0; _k < _n; _k++) {
 	if (list[_k] == j) return list;
 }
-list[array_length(list)] = j;
-return list;
+var _out = [];
+for (_k = 0; _k < _n; _k++) {
+	_out[_k] = list[_k];
+}
+_out[_n] = j;
+return _out;
 
 #define EeRodText(p)
 return "rodCharge " + string(variable_instance_get(p, "rodCharge", "n/a"))
