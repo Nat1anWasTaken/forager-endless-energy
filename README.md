@@ -1,10 +1,10 @@
 # Endless Energy
 
-A Forager mod that gives you infinite energy and hides the energy bar, since it's no longer needed.
+A Forager mod that gives you infinite energy.
 
-Every action in Forager drains energy, and running out costs health. This mod refills energy to its maximum every step (`OnStepBegin` and `OnStep`), so it never goes down. It checks both `global.energy` / `global.energyMax` and the player's own `energy` / `energyMax`, whichever the game uses.
+Every action in Forager drains the player's energy (`energy` / `energyMax` on `objPlayer`), and running out costs health. This mod sets energy back to its maximum on every player in `OnStepBegin`, `OnStep` and `OnStepEnd`, so it never goes down.
 
-The energy bar is hidden by moving the origin of its sprite (`sprEnergyBar`) far off screen, since Forager's mod runtime can't replace sprites. `/eebar` puts it back, and so does turning the mod off.
+The energy bar stays on screen. Forager's mod runtime can't edit the game's built-in sprites, so the mod has no way to hide it.
 
 ## Commands
 
@@ -13,9 +13,8 @@ Press `t` in game to open the console.
 | Command | Effect |
 | --- | --- |
 | `/eetoggle` | turn infinite energy on or off |
-| `/eebar` | show or hide the energy bar |
-| `/eedebug` | print the energy variables the mod can see |
-| `/eestatus` | print current settings |
+| `/eedebug` | print each energy drain the mod catches and refills |
+| `/eestatus` | print settings, steps run, drains refilled, and each player's energy |
 
 Settings changed by command reset on recompile or game restart.
 
