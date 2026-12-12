@@ -4,7 +4,11 @@
 // Firing a rod uses up its charge (rodCharge, up to maxRodCharge on objPlayer, shown as the
 // small bar beside the player). When the charge runs out, the rod goes on a cooldown
 // (rodCooldown) before it can fire again. This mod keeps rodCharge at maxRodCharge and
-// clears rodCooldown on every player in OnStepBegin, OnStep and OnStepEnd.
+// clears rodCooldown on every player in OnStepEnd, after the player's own step.
+//
+// Both can be arrays with one slot per rod. Rebuilding whole arrays every frame lagged the
+// game (the mod runtime is interpreted), so the mod scans the full arrays only every
+// eeScanEvery steps to find the slots that drain, and each step fixes just those slots.
 //
 // The bar beside the player stays: the game draws it directly (it has no sprite), and the
 // mod runtime gives no way to stop that.
@@ -22,7 +26,9 @@ global.eeDebug   = false;
 global.eeSteps   = 0; // steps the mod has run, to confirm the events fire
 global.eeRefills = 0; // times charge was found below max and refilled
 global.eeCdClear = 0; // times a cooldown was found and cleared
-global.eeChanged = 0; // scratch counter for EeRaise / EeLower
+global.eeScanEvery = 30; // steps between full scans of the rod arrays (~0.5 s)
+global.eeHotCharge = [];  // rodCharge slots seen draining
+global.eeHotCd     = [];  // rodCooldown slots seen counting
 global.eeLastDbg = "";
 
 CommandCreate("eetoggle", false, ScriptWrap(EeCmdToggle));
@@ -32,88 +38,119 @@ CommandCreate("eestatus", false, ScriptWrap(EeCmdStatus));
 Trace("[Endless Energy] loaded");
 EePrintStatus();
 
-#define OnStepBegin
-global.eeSteps += 1;
-if (global.eeDebug) EeDebugTrace("begin");
-EeRefill();
-
-#define OnStep
-EeRefill();
-
 #define OnStepEnd
+global.eeSteps += 1;
 if (global.eeDebug) EeDebugTrace("end");
 EeRefill();
 
 #define EeRefill
 if (!global.eeEnabled) exit;
+var _full = (global.eeSteps mod global.eeScanEvery) == 0;
 var _n = instance_number(objPlayer);
-var _i, _p, _c, _max, _cd;
+var _i, _p, _c, _max, _cd, _j, _k, _t, _changed, _list;
 for (_i = 0; _i < _n; _i++) {
 	_p = instance_find(objPlayer, _i);
-	// These can be plain numbers or arrays (one slot per rod), so both go through EeRaise.
 	_max = variable_instance_get(_p, "maxRodCharge", undefined);
 	_c = variable_instance_get(_p, "rodCharge", undefined);
-	if (!is_undefined(_max) && !is_undefined(_c)) {
-		global.eeChanged = 0;
-		_c = EeRaise(_c, _max);
-		if (global.eeChanged > 0) {
-			variable_instance_set(_p, "rodCharge", _c);
-			global.eeRefills += global.eeChanged;
-		}
-	}
 	_cd = variable_instance_get(_p, "rodCooldown", undefined);
+
+	// ---- charge: raise to max ----
+	if (!is_undefined(_max) && !is_undefined(_c)) {
+		if (is_array(_c)) {
+			_changed = false;
+			if (_full) {
+				for (_j = 0; _j < array_length(_c); _j++) {
+					_t = EeTop(_max, _j);
+					if (is_real(_t) && is_real(_c[_j])) {
+						if (_c[_j] < _t) {
+							_c[_j] = _t;
+							_changed = true;
+							global.eeRefills += 1;
+							global.eeHotCharge = EeHotAdd(global.eeHotCharge, _j);
+						}
+					}
+				}
+			} else {
+				_list = global.eeHotCharge;
+				for (_k = 0; _k < array_length(_list); _k++) {
+					_j = _list[_k];
+					if (_j < array_length(_c)) {
+						_t = EeTop(_max, _j);
+						if (is_real(_t) && is_real(_c[_j])) {
+							if (_c[_j] < _t) {
+								_c[_j] = _t;
+								_changed = true;
+								global.eeRefills += 1;
+							}
+						}
+					}
+				}
+			}
+			if (_changed) variable_instance_set(_p, "rodCharge", _c);
+		} else if (is_real(_c) && is_real(_max)) {
+			if (_c < _max) {
+				variable_instance_set(_p, "rodCharge", _max);
+				global.eeRefills += 1;
+			}
+		}
+	}
+
+	// ---- cooldown: clear ----
 	if (!is_undefined(_cd)) {
-		global.eeChanged = 0;
-		_cd = EeLower(_cd);
-		if (global.eeChanged > 0) {
-			variable_instance_set(_p, "rodCooldown", _cd);
-			global.eeCdClear += global.eeChanged;
+		if (is_array(_cd)) {
+			_changed = false;
+			if (_full) {
+				for (_j = 0; _j < array_length(_cd); _j++) {
+					if (is_real(_cd[_j])) {
+						if (_cd[_j] > 0) {
+							_cd[_j] = 0;
+							_changed = true;
+							global.eeCdClear += 1;
+							global.eeHotCd = EeHotAdd(global.eeHotCd, _j);
+						}
+					}
+				}
+			} else {
+				_list = global.eeHotCd;
+				for (_k = 0; _k < array_length(_list); _k++) {
+					_j = _list[_k];
+					if (_j < array_length(_cd)) {
+						if (is_real(_cd[_j])) {
+							if (_cd[_j] > 0) {
+								_cd[_j] = 0;
+								_changed = true;
+								global.eeCdClear += 1;
+							}
+						}
+					}
+				}
+			}
+			if (_changed) variable_instance_set(_p, "rodCooldown", _cd);
+		} else if (is_real(_cd)) {
+			if (_cd > 0) {
+				variable_instance_set(_p, "rodCooldown", 0);
+				global.eeCdClear += 1;
+			}
 		}
 	}
 }
 
-#define EeRaise(val, top)
-// Returns val with every number below its matching top raised to top.
-// val and top may each be a number or an array; counts changes in global.eeChanged.
-if (is_array(val)) {
-	var _out = [];
-	var _j, _t;
-	for (_j = 0; _j < array_length(val); _j++) {
-		_t = top;
-		if (is_array(top)) {
-			if (_j < array_length(top)) _t = top[_j];
-			else _t = val[_j];
-		}
-		_out[_j] = EeRaise(val[_j], _t);
-	}
-	return _out;
+#define EeTop(top, j)
+// The max for slot j: top itself, or top[j] when the max is per rod too.
+if (is_array(top)) {
+	if (j < array_length(top)) return top[j];
+	return undefined;
 }
-if (is_array(top)) return val; // a single charge against a per-rod max: leave it
-if (is_real(val) && is_real(top)) {
-	if (val < top) {
-		global.eeChanged += 1;
-		return top;
-	}
-}
-return val;
+return top;
 
-#define EeLower(val)
-// Returns val with every positive number set to 0 (number or array).
-if (is_array(val)) {
-	var _out = [];
-	var _j;
-	for (_j = 0; _j < array_length(val); _j++) {
-		_out[_j] = EeLower(val[_j]);
-	}
-	return _out;
+#define EeHotAdd(list, j)
+// Returns list with slot j added (no duplicates).
+var _k;
+for (_k = 0; _k < array_length(list); _k++) {
+	if (list[_k] == j) return list;
 }
-if (is_real(val)) {
-	if (val > 0) {
-		global.eeChanged += 1;
-		return 0;
-	}
-}
-return val;
+list[array_length(list)] = j;
+return list;
 
 #define EeRodText(p)
 return "rodCharge " + string(variable_instance_get(p, "rodCharge", "n/a"))
@@ -140,7 +177,8 @@ var _dbg = "off";
 if (global.eeDebug) _dbg = "on";
 var _s = "[Endless Energy] " + _state + ", debug " + _dbg
 	+ " | steps " + string(global.eeSteps) + ", charge refills " + string(global.eeRefills)
-	+ ", cooldowns cleared " + string(global.eeCdClear);
+	+ ", cooldowns cleared " + string(global.eeCdClear)
+	+ ", hot slots " + string(global.eeHotCharge) + " / " + string(global.eeHotCd);
 var _n = instance_number(objPlayer);
 var _i;
 for (_i = 0; _i < _n; _i++) {
