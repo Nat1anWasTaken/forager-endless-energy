@@ -1,10 +1,10 @@
 # Endless Energy
 
-A Forager mod that gives you infinite energy.
+A Forager mod that gives rods (the Thunder Rod and the rest) infinite energy, with no cooldown when it runs out.
 
-Every action in Forager drains the player's energy (`energy` / `energyMax` on `objPlayer`), and running out costs health. This mod sets energy back to its maximum on every player in `OnStepBegin`, `OnStep` and `OnStepEnd`, so it never goes down.
+Firing a rod uses up its charge (`rodCharge`, up to `maxRodCharge` on `objPlayer`, shown as the small bar beside the player). When the charge runs out, the rod goes on a cooldown (`rodCooldown`) before it can fire again. This mod keeps `rodCharge` at `maxRodCharge` and clears `rodCooldown` on every player in `OnStepBegin`, `OnStep` and `OnStepEnd`.
 
-The energy bar stays on screen. Forager's mod runtime can't edit the game's built-in sprites, so the mod has no way to hide it.
+The bar beside the player stays on screen. The game draws it directly (it has no sprite), and Forager's mod runtime gives no way to stop that.
 
 ## Commands
 
@@ -12,9 +12,9 @@ Press `t` in game to open the console.
 
 | Command | Effect |
 | --- | --- |
-| `/eetoggle` | turn infinite energy on or off |
-| `/eedebug` | print each energy drain the mod catches and refills |
-| `/eestatus` | print settings, steps run, drains refilled, and each player's energy |
+| `/eetoggle` | turn the mod on or off |
+| `/eedebug` | print `rodCharge` / `maxRodCharge` / `rodCooldown` whenever they change |
+| `/eestatus` | print settings, steps run, refills, and the current rod values |
 
 Settings changed by command reset on recompile or game restart.
 
