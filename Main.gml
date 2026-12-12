@@ -3,8 +3,8 @@
 //
 // Every action in Forager (swinging, rods, crafting by hand) drains energy, and running out
 // costs health. This mod refills energy to its maximum in OnStepBegin and OnStep,
-// so it never goes down. The HUD's energy bar is hidden by swapping its sprite
-// (sprEnergyBar) for a blank one; /eebar puts it back.
+// so it never goes down. The HUD's energy bar is hidden by moving its sprite's origin
+// (sprEnergyBar) far off screen; /eebar puts it back.
 //
 // Energy is looked up both as a global (global.energy / global.energyMax) and as a
 // variable on the player (energy / energyMax), whichever the game uses.
@@ -20,21 +20,21 @@
 global.eeEnabled = true;
 global.eeHideBar = true;
 
+// Mods can't replace or copy sprites, but they can move a sprite's origin. Pushing the
+// bar's origin this far makes the game draw it far off screen.
+global.eeShift      = 100000;
 global.eeBarSprite  = asset_get_index("sprEnergyBar");
-global.eeBarBackup  = -1;
 global.eeBarHidden  = false;
-global.eeBlank      = -1;
+global.eeBarX       = 0;
+global.eeBarY       = 0;
 
 if (global.eeBarSprite >= 0) {
-	// Keep a copy of the original bar so /eebar can restore it.
-	global.eeBarBackup = sprite_duplicate(global.eeBarSprite);
-	// A 1x1 transparent sprite to draw in its place.
-	var _surf = surface_create(1, 1);
-	surface_set_target(_surf);
-	draw_clear_alpha(c_black, 0);
-	surface_reset_target();
-	global.eeBlank = sprite_create_from_surface(_surf, 0, 0, 1, 1, false, false, 0, 0);
-	surface_free(_surf);
+	global.eeBarX = sprite_get_xoffset(global.eeBarSprite);
+	global.eeBarY = sprite_get_yoffset(global.eeBarSprite);
+	// After a recompile the origin may still be shifted from last time; undo that.
+	if (global.eeBarX >= global.eeShift / 2) global.eeBarX -= global.eeShift;
+	if (global.eeBarY >= global.eeShift / 2) global.eeBarY -= global.eeShift;
+	sprite_set_offset(global.eeBarSprite, global.eeBarX, global.eeBarY);
 }
 EeApplyBar();
 
@@ -72,15 +72,19 @@ with (objPlayer) {
 	}
 }
 
+#define OnShutdown
+// Put the bar back where it was when the mod is turned off or recompiled.
+global.eeHideBar = false;
+EeApplyBar();
+
 #define EeApplyBar
-// Swap the bar sprite for the blank one, or restore the original.
+// Shift the bar's origin far away to hide it, or restore the original origin.
 if (global.eeBarSprite < 0) exit;
-var _hide = global.eeHideBar;
-if (_hide && !global.eeBarHidden && global.eeBlank >= 0) {
-	sprite_assign(global.eeBarSprite, global.eeBlank);
+if (global.eeHideBar) {
+	sprite_set_offset(global.eeBarSprite, global.eeBarX + global.eeShift, global.eeBarY + global.eeShift);
 	global.eeBarHidden = true;
-} else if (!_hide && global.eeBarHidden && global.eeBarBackup >= 0) {
-	sprite_assign(global.eeBarSprite, global.eeBarBackup);
+} else {
+	sprite_set_offset(global.eeBarSprite, global.eeBarX, global.eeBarY);
 	global.eeBarHidden = false;
 }
 
