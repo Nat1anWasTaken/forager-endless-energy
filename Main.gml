@@ -22,6 +22,7 @@ global.eeDebug   = false;
 global.eeSteps   = 0; // steps the mod has run, to confirm the events fire
 global.eeRefills = 0; // times charge was found below max and refilled
 global.eeCdClear = 0; // times a cooldown was found and cleared
+global.eeChanged = 0; // scratch counter for EeRaise / EeLower
 global.eeLastDbg = "";
 
 CommandCreate("eetoggle", false, ScriptWrap(EeCmdToggle));
@@ -49,22 +50,70 @@ var _n = instance_number(objPlayer);
 var _i, _p, _c, _max, _cd;
 for (_i = 0; _i < _n; _i++) {
 	_p = instance_find(objPlayer, _i);
+	// These can be plain numbers or arrays (one slot per rod), so both go through EeRaise.
 	_max = variable_instance_get(_p, "maxRodCharge", undefined);
 	_c = variable_instance_get(_p, "rodCharge", undefined);
 	if (!is_undefined(_max) && !is_undefined(_c)) {
-		if (_c < _max) {
-			variable_instance_set(_p, "rodCharge", _max);
-			global.eeRefills += 1;
+		global.eeChanged = 0;
+		_c = EeRaise(_c, _max);
+		if (global.eeChanged > 0) {
+			variable_instance_set(_p, "rodCharge", _c);
+			global.eeRefills += global.eeChanged;
 		}
 	}
 	_cd = variable_instance_get(_p, "rodCooldown", undefined);
 	if (!is_undefined(_cd)) {
-		if (_cd > 0) {
-			variable_instance_set(_p, "rodCooldown", 0);
-			global.eeCdClear += 1;
+		global.eeChanged = 0;
+		_cd = EeLower(_cd);
+		if (global.eeChanged > 0) {
+			variable_instance_set(_p, "rodCooldown", _cd);
+			global.eeCdClear += global.eeChanged;
 		}
 	}
 }
+
+#define EeRaise(val, top)
+// Returns val with every number below its matching top raised to top.
+// val and top may each be a number or an array; counts changes in global.eeChanged.
+if (is_array(val)) {
+	var _out = [];
+	var _j, _t;
+	for (_j = 0; _j < array_length(val); _j++) {
+		_t = top;
+		if (is_array(top)) {
+			if (_j < array_length(top)) _t = top[_j];
+			else _t = val[_j];
+		}
+		_out[_j] = EeRaise(val[_j], _t);
+	}
+	return _out;
+}
+if (is_array(top)) return val; // a single charge against a per-rod max: leave it
+if (is_real(val) && is_real(top)) {
+	if (val < top) {
+		global.eeChanged += 1;
+		return top;
+	}
+}
+return val;
+
+#define EeLower(val)
+// Returns val with every positive number set to 0 (number or array).
+if (is_array(val)) {
+	var _out = [];
+	var _j;
+	for (_j = 0; _j < array_length(val); _j++) {
+		_out[_j] = EeLower(val[_j]);
+	}
+	return _out;
+}
+if (is_real(val)) {
+	if (val > 0) {
+		global.eeChanged += 1;
+		return 0;
+	}
+}
+return val;
 
 #define EeRodText(p)
 return "rodCharge " + string(variable_instance_get(p, "rodCharge", "n/a"))
